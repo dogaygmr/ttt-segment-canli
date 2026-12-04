@@ -136,7 +136,7 @@ def load(key: str, window, minute_bucket: str):
 
 
 # --------------------------------------------------------------------------- görünüm
-st.set_page_config(page_title="Bu Salon Hangi Segmentte?", page_icon="📊", layout="wide",
+st.set_page_config(page_title="Segmentasyon Gücümüz", page_icon="📊", layout="wide",
                    initial_sidebar_state="collapsed")
 
 st.markdown("""
@@ -219,7 +219,7 @@ def board():
     try:
         res, start, now, sample = load(key, WINDOWS[choice], bucket)
     except Exception as e:  # ağ / API hataları
-        st.markdown(f'<div class="band"><h1>Bu Salon Hangi Segmentte?</h1>'
+        st.markdown(f'<div class="band"><h1>Segmentasyon Gücümüz 💪</h1>'
                     f'<p>Segmentasyon Yetkinlik Testi</p></div>', unsafe_allow_html=True)
         st.error(f"Tally'den veri alınamadı: {e}")
         return
@@ -241,7 +241,7 @@ def board():
     miss = f'{res["missing"]} yanıtta segment bilgisi yok, grafiğe dahil edilmedi' if res["missing"] else ''
 
     st.markdown(f"""
-<div class="band"><h1>Bu Salon Hangi Segmentte?</h1>
+<div class="band"><h1>Segmentasyon Gücümüz 💪</h1>
 <p>Segmentasyon Yetkinlik Testi · <b>{esc(window_text(start, now))}</b></p></div>
 <div class="card">
   <div class="kpis">
