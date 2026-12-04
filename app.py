@@ -1,4 +1,4 @@
-"""TTT Segmentasyon Dağılımı - canlı sunum ekranı.
+"""Segmentasyon Yetkinlik Testi - canlı sunum ekranı.
 
 Tally API'den seçili zaman aralığındaki (varsayılan: son 20 dk) tamamlanmış
 gönderimleri çeker ve TTT_Segmenti dağılımını çizer. İzleyenin hiçbir hesaba
@@ -136,7 +136,7 @@ def load(key: str, window, minute_bucket: str):
 
 
 # --------------------------------------------------------------------------- görünüm
-st.set_page_config(page_title="TTT Segment Canlı", page_icon="📊", layout="wide",
+st.set_page_config(page_title="Bu Salon Hangi Segmentte?", page_icon="📊", layout="wide",
                    initial_sidebar_state="collapsed")
 
 st.markdown("""
@@ -219,7 +219,7 @@ def board():
     try:
         res, start, now, sample = load(key, WINDOWS[choice], bucket)
     except Exception as e:  # ağ / API hataları
-        st.markdown(f'<div class="band"><h1>TTT Segmentasyon Dağılımı</h1>'
+        st.markdown(f'<div class="band"><h1>Bu Salon Hangi Segmentte?</h1>'
                     f'<p>Segmentasyon Yetkinlik Testi</p></div>', unsafe_allow_html=True)
         st.error(f"Tally'den veri alınamadı: {e}")
         return
@@ -241,7 +241,7 @@ def board():
     miss = f'{res["missing"]} yanıtta segment bilgisi yok, grafiğe dahil edilmedi' if res["missing"] else ''
 
     st.markdown(f"""
-<div class="band"><h1>TTT Segmentasyon Dağılımı</h1>
+<div class="band"><h1>Bu Salon Hangi Segmentte?</h1>
 <p>Segmentasyon Yetkinlik Testi · <b>{esc(window_text(start, now))}</b></p></div>
 <div class="card">
   <div class="kpis">
@@ -251,7 +251,7 @@ def board():
   </div>
   {empty}
   <div class="bars" style="{'opacity:.35' if not n else ''}">{''.join(rows)}</div>
-  <div class="note"><span>Son güncelleme {now:%H:%M:%S}</span><span>{esc(miss)}</span><span>Kaynak: Tally · {SEG_FIELD}</span></div>
+  <div class="note"><span>Son güncelleme {now:%H:%M:%S}</span></div>
 </div>""", unsafe_allow_html=True)
 
     if n == 0 and res["missing"] and st.query_params.get("debug") == "1":
