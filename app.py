@@ -143,7 +143,8 @@ st.markdown("""
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;800&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
 <style>
 #MainMenu, header[data-testid="stHeader"], footer, [data-testid="stToolbar"] {display:none !important;}
-.stApp {background:#EEF1F7;}
+.stApp {background:#EEF1F7; overflow-x:hidden;}
+html, body {overflow-x:hidden;}
 .block-container {padding-top:0 !important; max-width:1240px;}
 html, body, [class*="css"] {font-family:"Red Hat Text", system-ui, -apple-system, "Segoe UI", sans-serif;}
 .band {background:#0B1F4B; color:#fff; margin:0 -100vw; padding:36px 100vw 88px;}
