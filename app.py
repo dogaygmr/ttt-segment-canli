@@ -219,9 +219,30 @@ div[data-testid="stHorizontalBlock"] button {min-height:44px;}
 esc = html.escape
 key = api_key()
 
-# Zaman aralığı: ?dk=20 / ?dk=60 / ?dk=gun / ?dk=tumu ile de seçilebilir
-qp = st.query_params.get("dk", "20")
-default_label = {"60": "Son 1 saat", "gun": "Bugün", "tumu": "Tümü"}.get(qp, "Son 20 dk")
+# Zaman aralığı (?dk=20|60|gun|tumu) ve takım (?takim=...) linkten okunur; seçim değişince link güncellenir.
+DK_TO_LABEL = {"20": "Son 20 dk", "60": "Son 1 saat", "gun": "Bugün", "tumu": "Tümü"}
+LABEL_TO_DK = {v: k for k, v in DK_TO_LABEL.items()}
+
+
+def sync_from_url(state_key: str, url_value: str) -> None:
+    """Link değiştiyse (yeni açılış / farklı link) widget'ı linkteki değere getirir."""
+    seen = f"_url_{state_key}"
+    if st.session_state.get(seen) != url_value:
+        st.session_state[seen] = url_value
+        st.session_state[state_key] = url_value
+
+
+def push_to_url(state_key: str, param: str, to_param, default) -> None:
+    val = st.session_state.get(state_key)
+    st.session_state[f"_url_{state_key}"] = val
+    if val is None or val == default:
+        st.query_params.pop(param, None)
+    else:
+        st.query_params[param] = to_param(val)
+
+
+default_label = DK_TO_LABEL.get(st.query_params.get("dk", "20"), "Son 20 dk")
+sync_from_url("win", default_label)
 
 def label(seg: str) -> str:
     return SEG_LABELS.get(seg, seg)
@@ -234,8 +255,10 @@ def bucket_now() -> str:
 has_team_filter = bool(TEAM_LIST)
 c1, ct, c2, c3 = st.columns([2.6, 1.6, 1.2, 1])
 with c1:
-    choice = st.segmented_control("Zaman aralığı", list(WINDOWS), default=default_label,
-                                  label_visibility="collapsed") or default_label
+    choice = st.segmented_control(
+        "Zaman aralığı", list(WINDOWS), key="win", label_visibility="collapsed",
+        on_change=push_to_url, args=("win", "dk", lambda v: LABEL_TO_DK[v], "Son 20 dk"),
+    ) or "Son 20 dk"
 
 # Takım seçenekleri: formdaki takım listesi + seçili aralıkta yanıt veren takımlar
 seen_teams: list[str] = []
@@ -251,8 +274,11 @@ with ct:
     if has_team_filter:
         opts = [ALL_TEAMS] + sorted(set(TEAM_LIST) | set(seen_teams))
         q_team = st.query_params.get("takim")
-        idx = opts.index(q_team) if q_team in opts else 0
-        team = st.selectbox("Takım", opts, index=idx, label_visibility="collapsed")
+        sync_from_url("team", q_team if q_team in opts else ALL_TEAMS)
+        if st.session_state.get("team") not in opts:
+            st.session_state["team"] = ALL_TEAMS
+        team = st.selectbox("Takım", opts, key="team", label_visibility="collapsed",
+                            on_change=push_to_url, args=("team", "takim", str, ALL_TEAMS))
 with c2:
     auto = st.toggle(f"Otomatik yenile ({AUTO_REFRESH_SEC} sn)", value=True)
 with c3:
