@@ -27,6 +27,15 @@ SEGMENTS = [  # sabit sıra, kullanıcı paleti
     ("Segmentasyon Kaşifi", "#F08A24"),
     ("Geleceğin Uzmanı", "#7B4FD0"),
 ]
+# Ekranda gösterilecek isimler: Tally'de saklanan değer -> görünen ad (giriş dosyası değiştirebilir)
+try:
+    import json as _json
+    SEG_LABELS = _json.loads(os.getenv("TALLY_SEGMENT_LABELS", "{}"))
+    TEAM_LIST = _json.loads(os.getenv("TALLY_TEAMS", "[]"))
+except ValueError:
+    SEG_LABELS, TEAM_LIST = {}, []
+TEAM_TITLES = {"takim", "takım", "team"}
+ALL_TEAMS = "Tüm takımlar"
 WINDOWS = {"Son 20 dk": 20, "Son 1 saat": 60, "Bugün": "day", "Tümü": None}
 AUTO_REFRESH_SEC = 30
 
@@ -44,8 +53,9 @@ def iso_utc(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def fetch_submissions(key: str, start: datetime | None, end: datetime) -> list[dict]:
+def fetch_submissions(key: str, start: datetime | None, end: datetime) -> tuple[list[dict], list[dict]]:
     out: list[dict] = []
+    questions: list[dict] = []
     params = {"filter": "completed", "limit": 500, "endDate": iso_utc(end)}
     if start is not None:
         params["startDate"] = iso_utc(start)
@@ -68,9 +78,11 @@ def fetch_submissions(key: str, start: datetime | None, end: datetime) -> list[d
         if isinstance(data, dict) and isinstance(data.get("data"), dict):
             data = data["data"]
         out.extend(data.get("submissions") or [])
+        if not questions:
+            questions = data.get("questions") or []
         if not data.get("hasMore"):
             break
-    return out
+    return out, questions
 
 
 def _find(obj, name: str, depth: int = 0):
@@ -99,22 +111,46 @@ def _find(obj, name: str, depth: int = 0):
     return None
 
 
-def summarize(subs: list[dict]) -> dict:
-    counts: Counter = Counter()
-    missing, scores = 0, []
-    known = {s for s, _ in SEGMENTS}
+def team_question_ids(questions: list[dict]) -> set[str]:
+    ids = set()
+    for q in questions:
+        title = str(q.get("title") or q.get("label") or "").strip().casefold()
+        if title in TEAM_TITLES:
+            ids.add(q.get("id"))
+    return ids
+
+
+def to_records(subs: list[dict], questions: list[dict]) -> list[dict]:
+    """Her gönderimi {seg, score, team} kaydına indirger."""
+    tq = team_question_ids(questions)
+    recs = []
     for s in subs:
         resp = s.get("responses") or []
         seg = _find(resp, SEG_FIELD)
         score = _find(resp, SCORE_FIELD)
+        team = None
+        for r in resp:
+            if r.get("questionId") in tq:
+                a = r.get("answer")
+                team = (a[0] if isinstance(a, list) and a else a) or None
         try:
-            if score is not None:
-                scores.append(float(score))
+            score = float(score) if score is not None else None
         except (TypeError, ValueError):
-            pass
-        seg = str(seg).strip() if seg is not None else ""
-        if seg in known:
-            counts[seg] += 1
+            score = None
+        recs.append({"seg": str(seg).strip() if seg is not None else "",
+                     "score": score, "team": str(team).strip() if team else None})
+    return recs
+
+
+def summarize(recs: list[dict]) -> dict:
+    counts: Counter = Counter()
+    missing, scores = 0, []
+    known = {s for s, _ in SEGMENTS}
+    for r in recs:
+        if r["score"] is not None:
+            scores.append(r["score"])
+        if r["seg"] in known:
+            counts[r["seg"]] += 1
         else:
             missing += 1
     n = sum(counts.values())
@@ -131,8 +167,8 @@ def load(key: str, window, minute_bucket: str):
         start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     else:
         start = now - timedelta(minutes=window)
-    subs = fetch_submissions(key, start, now)
-    return summarize(subs), start, now, subs[:1]
+    subs, questions = fetch_submissions(key, start, now)
+    return to_records(subs, questions), bool(team_question_ids(questions)), start, now, subs[:1]
 
 
 # --------------------------------------------------------------------------- görünüm
@@ -187,10 +223,36 @@ key = api_key()
 qp = st.query_params.get("dk", "20")
 default_label = {"60": "Son 1 saat", "gun": "Bugün", "tumu": "Tümü"}.get(qp, "Son 20 dk")
 
-c1, c2, c3 = st.columns([3, 1.2, 1])
+def label(seg: str) -> str:
+    return SEG_LABELS.get(seg, seg)
+
+
+def bucket_now() -> str:
+    return datetime.now(TZ).strftime("%H:%M:%S")[:7]  # ~10 sn'lik kova
+
+
+has_team_filter = bool(TEAM_LIST)
+c1, ct, c2, c3 = st.columns([2.6, 1.6, 1.2, 1])
 with c1:
     choice = st.segmented_control("Zaman aralığı", list(WINDOWS), default=default_label,
                                   label_visibility="collapsed") or default_label
+
+# Takım seçenekleri: formdaki takım listesi + seçili aralıkta yanıt veren takımlar
+seen_teams: list[str] = []
+if key:
+    try:
+        _recs, _has_tq, *_ = load(key, WINDOWS[choice], bucket_now())
+        has_team_filter = has_team_filter or _has_tq
+        seen_teams = sorted({r["team"] for r in _recs if r["team"]})
+    except Exception:
+        pass
+team = ALL_TEAMS
+with ct:
+    if has_team_filter:
+        opts = [ALL_TEAMS] + sorted(set(TEAM_LIST) | set(seen_teams))
+        q_team = st.query_params.get("takim")
+        idx = opts.index(q_team) if q_team in opts else 0
+        team = st.selectbox("Takım", opts, index=idx, label_visibility="collapsed")
 with c2:
     auto = st.toggle(f"Otomatik yenile ({AUTO_REFRESH_SEC} sn)", value=True)
 with c3:
@@ -215,9 +277,11 @@ def board():
     if not key:
         st.error("TALLY_API_KEY tanımlı değil. .streamlit/secrets.toml dosyasına ya da ortam değişkenine ekleyin.")
         return
-    bucket = datetime.now(TZ).strftime("%H:%M:%S")[:7]  # ~10 sn'lik kova; cache ile birlikte gereksiz istekleri önler
     try:
-        res, start, now, sample = load(key, WINDOWS[choice], bucket)
+        recs, _, start, now, sample = load(key, WINDOWS[choice], bucket_now())
+        if team != ALL_TEAMS:
+            recs = [r for r in recs if r["team"] == team]
+        res = summarize(recs)
     except Exception as e:  # ağ / API hataları
         st.markdown(f'<div class="band"><h1>Segmentasyon Gücümüz 💪</h1>'
                     f'<p>Segmentasyon Yetkinlik Testi</p></div>', unsafe_allow_html=True)
@@ -226,23 +290,24 @@ def board():
 
     counts, n = res["counts"], res["n"]
     leaders = [s for s, _ in SEGMENTS if n and counts[s] == max(counts.values())]
-    top = leaders[0] if len(leaders) == 1 else (f"{len(leaders)} segment eşit" if leaders else "–")
+    top = label(leaders[0]) if len(leaders) == 1 else (f"{len(leaders)} segment eşit" if leaders else "–")
     avg = f'{round(res["avg"])}<small>/ 100</small>' if res["avg"] is not None else "–"
 
     rows = []
     for name, color in SEGMENTS:
         c = counts.get(name, 0)
         p = c / n * 100 if n else 0
-        rows.append(f'<div class="row"><div class="nm">{esc(name)}</div>'
+        rows.append(f'<div class="row"><div class="nm">{esc(label(name))}</div>'
                     f'<div class="trk"><div class="fill" style="width:{p:.2f}%;background:{color}"></div></div>'
                     f'<div class="pc"><span class="v">{fmt_pct(p)}</span><small>{c} kişi</small></div></div>')
     empty = ('' if n else '<div class="empty"><b>Henüz yanıt yok</b>Seçili aralıkta tamamlanmış test bulunamadı. '
              'Katılımcılar gönderdikçe ekran kendini günceller.</div>')
     miss = f'{res["missing"]} yanıtta segment bilgisi yok, grafiğe dahil edilmedi' if res["missing"] else ''
 
+    team_html = f' · Takım: <b>{esc(team)}</b>' if team != ALL_TEAMS else ''
     st.markdown(f"""
 <div class="band"><h1>Segmentasyon Gücümüz 💪</h1>
-<p>Segmentasyon Yetkinlik Testi · <b>{esc(window_text(start, now))}</b></p></div>
+<p>Segmentasyon Yetkinlik Testi · <b>{esc(window_text(start, now))}</b>{team_html}</p></div>
 <div class="card">
   <div class="kpis">
     <div class="kpi"><div class="l">Katılımcı</div><div class="v">{n}</div></div>
