@@ -22,23 +22,37 @@ API_URL = API_BASE + "/forms/{form_id}/submissions"
 TZ = ZoneInfo("Europe/Istanbul")
 SEG_FIELD = "TTT_Segmenti"
 SCORE_FIELD = "Toplam_Puan"
-SEGMENTS = [  # sabit sıra, kullanıcı paleti
-    ("Segmentasyon Uzmanı", "#0F5C6E"),
-    ("Fırsat Stratejisti", "#14A89A"),
-    ("Segmentasyon Kaşifi", "#F08A24"),
-    ("Geleceğin Uzmanı", "#7B4FD0"),
+SEGMENTS = [  # sabit sıra (A en yüksek), kullanıcı paleti
+    ("A", "#0F5C6E"),
+    ("B", "#14A89A"),
+    ("C", "#F08A24"),
+    ("D", "#7B4FD0"),
 ]
+
+
+def segment_from_score(score) -> str:
+    """Segment formdaki puan kuralıyla belirlenir: 100 -> A, 80 -> B, 40-60 -> C, 40 altı -> D.
+    Kayıttaki segment adına bakılmaz; böylece formdaki ad değişiklikleri eski/yeni yanıtları karıştırmaz."""
+    if score is None:
+        return ""
+    if score >= 100:
+        return "A"
+    if score == 80:
+        return "B"
+    if score >= 40:
+        return "C"
+    return "D"
 # Ekranda gösterilecek isimler: Tally'de saklanan değer -> görünen ad (giriş dosyası değiştirebilir)
-DEFAULT_SEG_LABELS = {  # formların sonuç sayfasındaki adlar
-    "Segmentasyon Uzmanı": "🏆 Segmentasyon Uzmanı",
-    "Fırsat Stratejisti": "🎯 Segmentasyon Öncüsü",
-    "Segmentasyon Kaşifi": "🧭 Segmentasyon Yükselen Yıldızı",
-    "Geleceğin Uzmanı": "🌱 Yeni Yetenek",
+DEFAULT_SEG_LABELS = {  # ekranda görünen adlar
+    "A": "🏆 Segmentasyon Ustası",
+    "B": "🎯 Segmentasyon Uzmanı",
+    "C": "🧭 Segmentasyon Öncüsü",
+    "D": "🌱 Yeni Yetenek",
 }
 DEFAULT_TEAMS = ["ACHILLES", "ALBATROS", "ARES", "ASTERIA", "CUROSURF", "DIYABET", "DRAGON", "DRAGON,FENIKS", "EAGLE", "EAGLE,LEON", "ENDOKRIN", "EROS", "FENIKS", "HELIOS", "HEMATOLOJI 1", "HEMATOLOJI 2", "HEMATOLOJI 3", "HEPATOLOJI", "HERAKLES", "HERCULES", "IMMUNOLOJI", "KRIOS", "LEON", "MARS", "MS", "NADIR", "NMS", "OFTALMOLOJI", "OFTALMOLOJI II", "OFTALMOLOJI III", "OFTALMOLOJI RETINA", "ONKOLOJI", "PAH", "PARKINSON", "PEGASUS", "PERSEUS", "POSEIDON", "RHODOS", "THOR", "TIGER", "UROLOJI"]  # yedek liste; asıl liste formdan canlı okunur
 try:
     import json as _json
-    SEG_LABELS = _json.loads(os.getenv("TALLY_SEGMENT_LABELS") or "null") or DEFAULT_SEG_LABELS
+    SEG_LABELS = {**DEFAULT_SEG_LABELS, **(_json.loads(os.getenv("TALLY_SEGMENT_LABELS") or "null") or {})}
     TEAM_LIST = _json.loads(os.getenv("TALLY_TEAMS") or "null") or DEFAULT_TEAMS
 except ValueError:
     SEG_LABELS, TEAM_LIST = DEFAULT_SEG_LABELS, DEFAULT_TEAMS
@@ -164,7 +178,7 @@ def to_records(subs: list[dict], questions: list[dict]) -> list[dict]:
             score = float(score) if score is not None else None
         except (TypeError, ValueError):
             score = None
-        recs.append({"seg": str(seg).strip() if seg is not None else "",
+        recs.append({"seg": segment_from_score(score),
                      "score": score, "team": str(team).strip() if team else None})
     return recs
 
