@@ -17,7 +17,8 @@ import streamlit as st
 
 # --------------------------------------------------------------------------- ayarlar
 FORM_ID = os.getenv("TALLY_FORM_ID", "RW5z24")
-API_URL = os.getenv("TALLY_API_BASE", "https://api.tally.so") + "/forms/{form_id}/submissions"
+API_BASE = os.getenv("TALLY_API_BASE", "https://api.tally.so")
+API_URL = API_BASE + "/forms/{form_id}/submissions"
 TZ = ZoneInfo("Europe/Istanbul")
 SEG_FIELD = "TTT_Segmenti"
 SCORE_FIELD = "Toplam_Puan"
@@ -34,7 +35,7 @@ DEFAULT_SEG_LABELS = {  # formların sonuç sayfasındaki adlar
     "Segmentasyon Kaşifi": "🧭 Segmentasyon Yükselen Yıldızı",
     "Geleceğin Uzmanı": "🌱 Yeni Yetenek",
 }
-DEFAULT_TEAMS = ["ABDIMED-PST", "ACHILLES", "AIO KARDIYORENAL", "AIO NOROPSIKIYATRI", "AIO OZEL MUAYENEHANE", "ALBATROS", "ARES", "ASTERIA", "BRX", "CUROSURF", "DIYABET", "DRAGON", "EAGLE", "ENDOKRIN", "EROS", "FENIKS", "HELIOS", "HELIOS 2", "HEMATOLOJI 1", "HEMATOLOJI 2", "HEMATOLOJI 3", "HEPATOLOJI", "HERAKLES", "HERCULES", "IMMUNOLOJI", "IMPACT", "KRIOS", "LEON", "MARS", "MS", "NADIR HASTALIKLAR", "NMS", "OFTALMOLOJI", "OFTALMOLOJI II", "OFTALMOLOJI III", "OFTALMOLOJI RETINA", "ONKOLOJI", "OTC-BTM", "PAH", "PARKINSON", "PEGASUS", "PERSEUS", "POSEIDON", "RHODOS", "THOR", "THOR 2", "TIGER", "TUKETICI SAGLIGI", "UROLOJI"]  # formlardaki "Takım" seçenekleri
+DEFAULT_TEAMS = ["ACHILLES", "ALBATROS", "ARES", "ASTERIA", "CUROSURF", "DIYABET", "DRAGON", "DRAGON,FENIKS", "EAGLE", "EAGLE,LEON", "ENDOKRIN", "EROS", "FENIKS", "HELIOS", "HEMATOLOJI 1", "HEMATOLOJI 2", "HEMATOLOJI 3", "HEPATOLOJI", "HERAKLES", "HERCULES", "IMMUNOLOJI", "KRIOS", "LEON", "MARS", "MS", "NADIR", "NMS", "OFTALMOLOJI", "OFTALMOLOJI II", "OFTALMOLOJI III", "OFTALMOLOJI RETINA", "ONKOLOJI", "PAH", "PARKINSON", "PEGASUS", "PERSEUS", "POSEIDON", "RHODOS", "THOR", "TIGER", "UROLOJI"]  # yedek liste; asıl liste formdan canlı okunur
 try:
     import json as _json
     SEG_LABELS = _json.loads(os.getenv("TALLY_SEGMENT_LABELS") or "null") or DEFAULT_SEG_LABELS
@@ -90,6 +91,25 @@ def fetch_submissions(key: str, start: datetime | None, end: datetime) -> tuple[
         if not data.get("hasMore"):
             break
     return out, questions
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def fetch_team_options(key: str, form_id: str) -> list[str]:
+    """Formdaki "Takım" açılır listesinin güncel seçenekleri (5 dk önbellek)."""
+    try:
+        r = requests.get(f"{API_BASE}/forms/{form_id}",
+                         headers={"Authorization": f"Bearer {key}"}, timeout=15)
+        r.raise_for_status()
+        blocks = r.json().get("blocks") or []
+    except Exception:
+        return []
+    opts = []
+    for b in blocks:
+        if b.get("type") == "DROPDOWN_OPTION":
+            text = str((b.get("payload") or {}).get("text") or "").strip()
+            if text and text not in opts:
+                opts.append(text)
+    return opts
 
 
 def _find(obj, name: str, depth: int = 0):
@@ -279,7 +299,8 @@ if key:
 team = ALL_TEAMS
 with ct:
     if has_team_filter:
-        opts = [ALL_TEAMS] + sorted(set(TEAM_LIST) | set(seen_teams))
+        live_teams = fetch_team_options(key, FORM_ID) if key else []
+        opts = [ALL_TEAMS] + sorted(set(live_teams or TEAM_LIST) | set(seen_teams))
         q_team = st.query_params.get("takim")
         sync_from_url("team", q_team if q_team in opts else ALL_TEAMS)
         if st.session_state.get("team") not in opts:
@@ -291,6 +312,7 @@ with c2:
 with c3:
     if st.button("Şimdi yenile", type="primary", use_container_width=True):
         load.clear()
+        fetch_team_options.clear()
 
 
 def fmt_pct(v: float) -> str:
