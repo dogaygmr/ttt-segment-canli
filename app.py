@@ -28,12 +28,19 @@ SEGMENTS = [  # sabit sıra, kullanıcı paleti
     ("Geleceğin Uzmanı", "#7B4FD0"),
 ]
 # Ekranda gösterilecek isimler: Tally'de saklanan değer -> görünen ad (giriş dosyası değiştirebilir)
+DEFAULT_SEG_LABELS = {  # formların sonuç sayfasındaki adlar
+    "Segmentasyon Uzmanı": "🏆 Segmentasyon Uzmanı",
+    "Fırsat Stratejisti": "🎯 Segmentasyon Öncüsü",
+    "Segmentasyon Kaşifi": "🧭 Segmentasyon Yükselen Yıldızı",
+    "Geleceğin Uzmanı": "🌱 Yeni Yetenek",
+}
+DEFAULT_TEAMS = ["ABDIMED-PST", "ACHILLES", "AIO KARDIYORENAL", "AIO NOROPSIKIYATRI", "AIO OZEL MUAYENEHANE", "ALBATROS", "ARES", "ASTERIA", "BRX", "CUROSURF", "DIYABET", "DRAGON", "EAGLE", "ENDOKRIN", "EROS", "FENIKS", "HELIOS", "HELIOS 2", "HEMATOLOJI 1", "HEMATOLOJI 2", "HEMATOLOJI 3", "HEPATOLOJI", "HERAKLES", "HERCULES", "IMMUNOLOJI", "IMPACT", "KRIOS", "LEON", "MARS", "MS", "NADIR HASTALIKLAR", "NMS", "OFTALMOLOJI", "OFTALMOLOJI II", "OFTALMOLOJI III", "OFTALMOLOJI RETINA", "ONKOLOJI", "OTC-BTM", "PAH", "PARKINSON", "PEGASUS", "PERSEUS", "POSEIDON", "RHODOS", "THOR", "THOR 2", "TIGER", "TUKETICI SAGLIGI", "UROLOJI"]  # formlardaki "Takım" seçenekleri
 try:
     import json as _json
-    SEG_LABELS = _json.loads(os.getenv("TALLY_SEGMENT_LABELS", "{}"))
-    TEAM_LIST = _json.loads(os.getenv("TALLY_TEAMS", "[]"))
+    SEG_LABELS = _json.loads(os.getenv("TALLY_SEGMENT_LABELS") or "null") or DEFAULT_SEG_LABELS
+    TEAM_LIST = _json.loads(os.getenv("TALLY_TEAMS") or "null") or DEFAULT_TEAMS
 except ValueError:
-    SEG_LABELS, TEAM_LIST = {}, []
+    SEG_LABELS, TEAM_LIST = DEFAULT_SEG_LABELS, DEFAULT_TEAMS
 TEAM_TITLES = {"takim", "takım", "team"}
 ALL_TEAMS = "Tüm takımlar"
 WINDOWS = {"Son 20 dk": 20, "Son 1 saat": 60, "Bugün": "day", "Tümü": None}
