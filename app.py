@@ -58,6 +58,8 @@ except ValueError:
     SEG_LABELS, TEAM_LIST = DEFAULT_SEG_LABELS, DEFAULT_TEAMS
 TEAM_TITLES = {"takim", "takım", "team"}
 ALL_TEAMS = "Tüm takımlar"
+PAGE_TITLE = os.getenv("TALLY_PAGE_TITLE", "Segmentasyon Gücümüz 💪")
+FORM_LABEL = os.getenv("TALLY_FORM_LABEL", "Segmentasyon Yetkinlik Testi")
 WINDOWS = {"Son 20 dk": 20, "Son 1 saat": 60, "Bugün": "day", "Tümü": None}
 AUTO_REFRESH_SEC = 30
 
@@ -156,7 +158,7 @@ def team_question_ids(questions: list[dict]) -> set[str]:
     ids = set()
     for q in questions:
         title = str(q.get("title") or q.get("label") or "").strip().casefold()
-        if title in TEAM_TITLES:
+        if title in TEAM_TITLES or any(t in title for t in TEAM_TITLES):
             ids.add(q.get("id"))
     return ids
 
@@ -213,7 +215,7 @@ def load(key: str, window, minute_bucket: str):
 
 
 # --------------------------------------------------------------------------- görünüm
-st.set_page_config(page_title="Segmentasyon Gücümüz", page_icon="📊", layout="wide",
+st.set_page_config(page_title=PAGE_TITLE.replace("💪", "").strip(), page_icon="📊", layout="wide",
                    initial_sidebar_state="collapsed")
 
 st.markdown("""
@@ -354,8 +356,8 @@ def board():
             recs = [r for r in recs if r["team"] == team]
         res = summarize(recs)
     except Exception as e:  # ağ / API hataları
-        st.markdown(f'<div class="band"><h1>Segmentasyon Gücümüz 💪</h1>'
-                    f'<p>Segmentasyon Yetkinlik Testi</p></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="band"><h1>{esc(PAGE_TITLE)}</h1>'
+                    f'<p>{esc(FORM_LABEL)}</p></div>', unsafe_allow_html=True)
         st.error(f"Tally'den veri alınamadı: {e}")
         return
 
@@ -377,8 +379,8 @@ def board():
 
     team_html = f' · Takım: <b>{esc(team)}</b>' if team != ALL_TEAMS else ''
     st.markdown(f"""
-<div class="band"><h1>Segmentasyon Gücümüz 💪</h1>
-<p>Segmentasyon Yetkinlik Testi · <b>{esc(window_text(start, now))}</b>{team_html}</p></div>
+<div class="band"><h1>{esc(PAGE_TITLE)}</h1>
+<p>{esc(FORM_LABEL)} · <b>{esc(window_text(start, now))}</b>{team_html}</p></div>
 <div class="card">
   <div class="kpis">
     <div class="kpi"><div class="l">Katılımcı</div><div class="v">{n}</div></div>
