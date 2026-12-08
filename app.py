@@ -49,7 +49,7 @@ DEFAULT_SEG_LABELS = {  # ekranda görünen adlar
     "C": "🧭 Segmentasyon Öncüsü",
     "D": "🌱 Yeni Yetenek",
 }
-DEFAULT_TEAMS = ["ACHILLES", "ALBATROS", "ARES", "ASTERIA", "CUROSURF", "DIYABET", "DRAGON", "DRAGON,FENIKS", "EAGLE", "EAGLE,LEON", "ENDOKRIN", "EROS", "FENIKS", "HELIOS", "HEMATOLOJI 1", "HEMATOLOJI 2", "HEMATOLOJI 3", "HEPATOLOJI", "HERAKLES", "HERCULES", "IMMUNOLOJI", "KRIOS", "LEON", "MARS", "MS", "NADIR", "NMS", "OFTALMOLOJI", "OFTALMOLOJI II", "OFTALMOLOJI III", "OFTALMOLOJI RETINA", "ONKOLOJI", "PAH", "PARKINSON", "PEGASUS", "PERSEUS", "POSEIDON", "RHODOS", "THOR", "TIGER", "UROLOJI"]  # yedek liste; asıl liste formdan canlı okunur
+DEFAULT_TEAMS = ["ABDIMED", "ACHILLES", "ALBATROS", "ARES", "ASTERIA", "CUROSURF", "DIYABET", "DRAGON", "EAGLE", "ENDOKRIN", "EROS", "FENIKS", "HELIOS", "HEMATOLOJI 1", "HEMATOLOJI 2", "HEMATOLOJI 3", "HEPATOLOJI", "HERAKLES", "HERCULES", "IMMUNOLOJI", "KRIOS", "LEON", "MARS", "MS", "NADIR", "NMS", "OFTALMOLOJI", "OFTALMOLOJI II", "OFTALMOLOJI III", "OFTALMOLOJI RETINA", "ONKOLOJI", "PAH", "PARKINSON", "PEGASUS", "PERSEUS", "POSEIDON", "RHODOS", "THOR", "TIGER", "UROLOJI"]  # yedek liste; asıl liste formdan canlı okunur
 try:
     import json as _json
     SEG_LABELS = {**DEFAULT_SEG_LABELS, **(_json.loads(os.getenv("TALLY_SEGMENT_LABELS") or "null") or {})}
@@ -314,7 +314,9 @@ team = ALL_TEAMS
 with ct:
     if has_team_filter:
         live_teams = fetch_team_options(key, FORM_ID) if key else []
-        opts = [ALL_TEAMS] + sorted(set(live_teams or TEAM_LIST) | set(seen_teams))
+        # Yalnızca formdaki güncel seçenekler; formdan çıkarılan takımlar listede görünmez
+        # (yanıtları "Tüm takımlar" toplamında sayılmaya devam eder).
+        opts = [ALL_TEAMS] + sorted(set(live_teams or TEAM_LIST))
         q_team = st.query_params.get("takim")
         sync_from_url("team", q_team if q_team in opts else ALL_TEAMS)
         if st.session_state.get("team") not in opts:
